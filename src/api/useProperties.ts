@@ -3,27 +3,24 @@ import {
     useQuery,
     useQueryClient
 } from '@tanstack/react-query';
+import { fetchClient } from './fetchClient';
 import type { Property, PropertyStatus } from '../types/property';
 
-const API_URL = "http://localhost:3001/properties";
 const propertyKeys = {
     all: ["properties"] as const,
     detail: (id: string | undefined) => ["property", id] as const
 };
 
 export type NewProperty = Omit<Property, 'id'>;
+type PropertiesResponse = Property[];
+type PropertyResponse = Property;
+type UpdateFavoriteRequest = Pick<Property, "favorite">;
+type UpdateStatusRequest = Pick<Property, "status">;
 
 export function useProperties() {
     // GET /properties loads the dashboard list and keeps it cached for reuse.
-    async function getProperties(): Promise<Property[]> {
-        const response = await fetch(API_URL);
-
-        if (!response.ok) {
-            throw new Error(`Failed to fetch properties: ${response.status} ${response.statusText}`);
-        }
-
-        return response.json();
-    }
+    const getProperties = () =>
+        fetchClient.GET<PropertiesResponse>("/properties");
 
     return useQuery({
         queryKey: propertyKeys.all,
@@ -33,15 +30,12 @@ export function useProperties() {
 
 export function useProperty(id: string | undefined) {
     // GET /properties/:id loads one detail record and waits until an id exists.
-    async function getPropertyById(): Promise<Property> {
-        const response = await fetch(`${API_URL}/${id}`);
-
-        if (!response.ok) {
-            throw new Error(`Failed to fetch property with id ${id}: ${response.status} ${response.statusText}`);
-        }
-
-        return response.json();
-    }
+    const getPropertyById = () =>
+        fetchClient.GET<PropertyResponse>("/properties/:id", {
+            params: {
+                path: { id: id! }
+            }
+        });
 
     return useQuery({
         queryKey: propertyKeys.detail(id),
@@ -54,21 +48,13 @@ export function useToggleFavorite() {
     const queryClient = useQueryClient();
 
     // PATCH /properties/:id flips favorite while leaving all other fields untouched.
-    async function updateFavorite(property: Property): Promise<Property> {
-        const response = await fetch(`${API_URL}/${property.id}`, {
-            method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json',
+    const updateFavorite = (property: Property) =>
+        fetchClient.PATCH<PropertyResponse, UpdateFavoriteRequest>("/properties/:id", {
+            params: {
+                path: { id: property.id }
             },
-            body: JSON.stringify({ favorite: !property.favorite }),
+            body: { favorite: !property.favorite }
         });
-
-        if (!response.ok) {
-            throw new Error(`Failed to update favorite status for property with id ${property.id}: ${response.status} ${response.statusText}`);
-        }
-
-        return response.json();
-    }
 
     return useMutation({
         mutationFn: updateFavorite,
@@ -88,27 +74,19 @@ export function useUpdatePropertyStatus() {
     const queryClient = useQueryClient();
 
     // PATCH /properties/:id sends only status, then syncs list and detail caches.
-    async function updateStatus({
+    const updateStatus = ({
         propertyId,
         status
     }: {
         propertyId: string;
         status: PropertyStatus;
-    }): Promise<Property> {
-        const response = await fetch(`${API_URL}/${propertyId}`, {
-            method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json',
+    }) =>
+        fetchClient.PATCH<PropertyResponse, UpdateStatusRequest>("/properties/:id", {
+            params: {
+                path: { id: propertyId }
             },
-            body: JSON.stringify({ status }),
+            body: { status }
         });
-
-        if (!response.ok) {
-            throw new Error(`Failed to update status for property with id ${propertyId}: ${response.status} ${response.statusText}`);
-        }
-
-        return response.json();
-    }
 
     return useMutation({
         mutationFn: updateStatus,
@@ -128,15 +106,12 @@ export function useDeleteProperty() {
     const queryClient = useQueryClient();
 
     // DELETE /properties/:id removes a record and refreshes the dashboard list.
-    async function deleteProperty(propertyId: string): Promise<void> {
-        const response = await fetch(`${API_URL}/${propertyId}`, {
-            method: 'DELETE',
+    const deleteProperty = (propertyId: string) =>
+        fetchClient.DELETE<void>("/properties/:id", {
+            params: {
+                path: { id: propertyId }
+            }
         });
-
-        if (!response.ok) {
-            throw new Error(`Failed to delete property with id ${propertyId}: ${response.status} ${response.statusText}`);
-        }
-    }
 
     return useMutation({
         mutationFn: deleteProperty,
@@ -152,21 +127,10 @@ export function useAddProperty() {
     const queryClient = useQueryClient();
 
     // POST /properties creates a record; JSON Server returns it with its generated id.
-    async function addProperty(property: NewProperty): Promise<Property> {
-        const response = await fetch(API_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(property),
+    const addProperty = (property: NewProperty) =>
+        fetchClient.POST<PropertyResponse, NewProperty>("/properties", {
+            body: property
         });
-
-        if (!response.ok) {
-            throw new Error(`Failed to add property: ${response.status} ${response.statusText}`);
-        }
-
-        return response.json();
-    }
 
     return useMutation({
         mutationFn: addProperty,
