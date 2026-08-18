@@ -1,5 +1,5 @@
 import { useParams, Link } from "react-router-dom";
-import { useProperties } from "../api/useProperties";
+import { useProperty } from "../api/useProperties";
 import {
   Alert,
   Box,
@@ -20,7 +20,7 @@ import SquareFootIcon from "@mui/icons-material/SquareFoot";
 
 function PropertyDetailsPage() {
   const { id } = useParams();
-  const { propertyQuery } = useProperties(id);
+  const propertyQuery = useProperty(id);
 
   const {
     data: property,

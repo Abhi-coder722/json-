@@ -13,10 +13,8 @@ const propertyKeys = {
 
 export type NewProperty = Omit<Property, 'id'>;
 
-export function useProperties(id?: string) {
-    const queryClient = useQueryClient();
-
-    // Loads every property for the dashboard. React Query caches the response under propertyKeys.all.
+export function useProperties() {
+    // GET /properties loads the dashboard list and keeps it cached for reuse.
     async function getProperties(): Promise<Property[]> {
         const response = await fetch(API_URL);
 
@@ -27,18 +25,35 @@ export function useProperties(id?: string) {
         return response.json();
     }
 
-    // Loads one property by id for the details page. It only runs when an id is provided.
-    async function getPropertyById(propertyId: string): Promise<Property> {
-        const response = await fetch(`${API_URL}/${propertyId}`);
+    return useQuery({
+        queryKey: propertyKeys.all,
+        queryFn: getProperties
+    });
+}
+
+export function useProperty(id: string | undefined) {
+    // GET /properties/:id loads one detail record and waits until an id exists.
+    async function getPropertyById(): Promise<Property> {
+        const response = await fetch(`${API_URL}/${id}`);
 
         if (!response.ok) {
-            throw new Error(`Failed to fetch property with id ${propertyId}: ${response.status} ${response.statusText}`);
+            throw new Error(`Failed to fetch property with id ${id}: ${response.status} ${response.statusText}`);
         }
 
         return response.json();
     }
 
-    // Toggles the favorite flag with PATCH, then refreshes the list and updates the detail cache.
+    return useQuery({
+        queryKey: propertyKeys.detail(id),
+        queryFn: getPropertyById,
+        enabled: Boolean(id)
+    });
+}
+
+export function useToggleFavorite() {
+    const queryClient = useQueryClient();
+
+    // PATCH /properties/:id flips favorite while leaving all other fields untouched.
     async function updateFavorite(property: Property): Promise<Property> {
         const response = await fetch(`${API_URL}/${property.id}`, {
             method: 'PATCH',
@@ -55,7 +70,24 @@ export function useProperties(id?: string) {
         return response.json();
     }
 
-    // Updates only the status field with PATCH so other property data remains unchanged.
+    return useMutation({
+        mutationFn: updateFavorite,
+        onSuccess: (property) => {
+            queryClient.invalidateQueries({
+                queryKey: propertyKeys.all
+            });
+            queryClient.setQueryData(
+                propertyKeys.detail(String(property.id)),
+                property
+            );
+        }
+    });
+}
+
+export function useUpdatePropertyStatus() {
+    const queryClient = useQueryClient();
+
+    // PATCH /properties/:id sends only status, then syncs list and detail caches.
     async function updateStatus({
         propertyId,
         status
@@ -78,7 +110,24 @@ export function useProperties(id?: string) {
         return response.json();
     }
 
-    // Deletes a property by id and lets React Query refetch the dashboard list afterward.
+    return useMutation({
+        mutationFn: updateStatus,
+        onSuccess: (property) => {
+            queryClient.invalidateQueries({
+                queryKey: propertyKeys.all
+            });
+            queryClient.setQueryData(
+                propertyKeys.detail(String(property.id)),
+                property
+            );
+        }
+    });
+}
+
+export function useDeleteProperty() {
+    const queryClient = useQueryClient();
+
+    // DELETE /properties/:id removes a record and refreshes the dashboard list.
     async function deleteProperty(propertyId: string): Promise<void> {
         const response = await fetch(`${API_URL}/${propertyId}`, {
             method: 'DELETE',
@@ -89,7 +138,20 @@ export function useProperties(id?: string) {
         }
     }
 
-    // Creates a new property with POST. JSON Server assigns the id and returns the created record.
+    return useMutation({
+        mutationFn: deleteProperty,
+        onSuccess: () => {
+            queryClient.invalidateQueries({
+                queryKey: propertyKeys.all
+            });
+        }
+    });
+}
+
+export function useAddProperty() {
+    const queryClient = useQueryClient();
+
+    // POST /properties creates a record; JSON Server returns it with its generated id.
     async function addProperty(property: NewProperty): Promise<Property> {
         const response = await fetch(API_URL, {
             method: 'POST',
@@ -106,53 +168,7 @@ export function useProperties(id?: string) {
         return response.json();
     }
 
-    const propertiesQuery = useQuery({
-        queryKey: propertyKeys.all,
-        queryFn: getProperties
-    });
-
-    const propertyQuery = useQuery({
-        queryKey: propertyKeys.detail(id),
-        queryFn: () => getPropertyById(id!),
-        enabled: Boolean(id)
-    });
-
-    const toggleFavorite = useMutation({
-        mutationFn: updateFavorite,
-        onSuccess: (property) => {
-            queryClient.invalidateQueries({
-                queryKey: propertyKeys.all
-            });
-            queryClient.setQueryData(
-                propertyKeys.detail(String(property.id)),
-                property
-            );
-        }
-    });
-
-    const updatePropertyStatus = useMutation({
-        mutationFn: updateStatus,
-        onSuccess: (property) => {
-            queryClient.invalidateQueries({
-                queryKey: propertyKeys.all
-            });
-            queryClient.setQueryData(
-                propertyKeys.detail(String(property.id)),
-                property
-            );
-        }
-    });
-
-    const deletePropertyMutation = useMutation({
-        mutationFn: deleteProperty,
-        onSuccess: () => {
-            queryClient.invalidateQueries({
-                queryKey: propertyKeys.all
-            });
-        }
-    });
-
-    const addPropertyMutation = useMutation({
+    return useMutation({
         mutationFn: addProperty,
         onSuccess: () => {
             queryClient.invalidateQueries({
@@ -160,13 +176,4 @@ export function useProperties(id?: string) {
             });
         }
     });
-
-    return {
-        propertiesQuery,
-        propertyQuery,
-        toggleFavorite,
-        updatePropertyStatus,
-        deleteProperty: deletePropertyMutation,
-        addProperty: addPropertyMutation
-    };
 }

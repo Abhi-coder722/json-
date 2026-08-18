@@ -28,7 +28,11 @@ import HomeWorkIcon from "@mui/icons-material/HomeWork";
 
 import PropertyList from "../components/PropertyList";
 import AddPropertyForm from "../components/AddPropertyForm";
-import { useProperties } from "../api/useProperties";
+import {
+  useAddProperty,
+  useProperties,
+  useToggleFavorite
+} from "../api/useProperties";
 import { useMemo, useState } from "react";
 
 const priceBands = {
@@ -49,7 +53,9 @@ function PropertiesPage() {
   const [favoriteOnly, setFavoriteOnly] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
 
-  const { propertiesQuery, toggleFavorite, addProperty } = useProperties();
+  const propertiesQuery = useProperties();
+  const toggleFavorite = useToggleFavorite();
+  const addProperty = useAddProperty();
   const {
     data: properties = [],
     isLoading,
