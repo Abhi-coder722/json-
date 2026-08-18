@@ -1,6 +1,5 @@
 import { useParams, Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { getPropertyById } from "../api/useProperties";
+import { useProperties } from "../api/useProperties";
 import {
   Alert,
   Box,
@@ -21,16 +20,13 @@ import SquareFootIcon from "@mui/icons-material/SquareFoot";
 
 function PropertyDetailsPage() {
   const { id } = useParams();
+  const { propertyQuery } = useProperties(id);
 
   const {
     data: property,
     isLoading,
     isError
-  } = useQuery({
-    queryKey: ["property", id],
-    queryFn: () => getPropertyById(id!),
-    enabled: Boolean(id)
-  });
+  } = propertyQuery;
 
   if (isLoading) {
     return (
